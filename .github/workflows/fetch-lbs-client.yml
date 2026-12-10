@@ -1,0 +1,33 @@
+name: Fetch LBS client
+
+on:
+  push:
+    paths:
+      - '.github/workflows/fetch-lbs-client.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Descargar cliente web de LittleBigSnake
+        run: bash .github/scripts/fetch-lbs-client.sh
+
+      - name: Commit y push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client
+          if git diff --cached --quiet; then
+            echo "Sin cambios que commitear"
+          else
+            git commit -m "Descarga del cliente web de LittleBigSnake"
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
