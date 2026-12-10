@@ -2,6 +2,9 @@
 # Descarga el cliente web de LittleBigSnake (build Unity WebGL) a client/.
 # Se ejecuta desde GitHub Actions porque el entorno local no tiene salida a
 # littlebigsnake.com. Genera client/MANIFEST.md con URLs, tamaños y hashes.
+#
+# El sitio es una SPA: las URLs del build de Unity no están en el HTML, sino
+# dentro de los bundles JS, así que la fase de descubrimiento los inspecciona.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -14,6 +17,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 MAXFILE=$((90 * 1024 * 1024))   # tope por archivo (GitHub rechaza >100 MB)
+MAXJS=$((15 * 1024 * 1024))     # tope para inspeccionar bundles JS
 BUDGET=$((110 * 1024 * 1024))   # tope total aproximado
 used=0
 
@@ -27,18 +31,33 @@ MANIFEST="$OUT/MANIFEST.md"
   echo
 } > "$MANIFEST"
 
+DISC="$TMP/discovered.txt"
+REFS="$TMP/refs.txt"
+JSREFS="$TMP/jsrefs.txt"
+: > "$DISC"
+: > "$REFS"
+: > "$JSREFS"
+
+normalize() {
+  case "$1" in
+    http://*|https://*) printf '%s\n' "$1" ;;
+    //*) printf 'https:%s\n' "$1" ;;
+    /*) printf '%s%s\n' "$HOST" "$1" ;;
+    *) printf '%s/%s\n' "$HOST" "$1" ;;
+  esac
+}
+
 # ─────────────────────────── 1. Descubrimiento ───────────────────────────
 PAGES=(
   "$HOST/"
   "$HOST/game"
-  "$HOST/game/"
   "$HOST/play"
+  "$HOST/lbs.html"
+  "$HOST/game.html"
+  "$HOST/client/"
+  "$HOST/web/"
   "$HOST/webgl/"
-  "$HOST/webgl/index.html"
 )
-
-DISC="$TMP/discovered.txt"
-: > "$DISC"
 
 {
   echo "## Páginas inspeccionadas"
@@ -51,49 +70,129 @@ for p in "${PAGES[@]}"; do
   code=$(curl -sL -A "$UA" --max-time 45 -o "$TMP/page.html" -w '%{http_code}' "$p" 2>/dev/null || echo ERR)
   note=""
   if [ "$code" = "200" ]; then
+    # referencias src/href/data-*
+    grep -oE '(src|href|data-[a-zA-Z-]+)=["'"'"'][^"'"'"']+["'"'"']' "$TMP/page.html" \
+      | sed -E 's/^[a-zA-Z-]+=["'"'"']//; s/["'"'"']$//' | sort -u >> "$REFS"
+    # rutas con extensión de build
     grep -oE '[A-Za-z0-9/._~:?#@!$&*+,;=%{}-]+\.(unityweb|wasm|js|json|data)(\.gz|\.br)?' "$TMP/page.html" \
-      | grep -E '/webgl/|/Build/|/config/|wasm|unityweb' | sort -u >> "$DISC" || true
-    if grep -qi 'iframe' "$TMP/page.html"; then
-      note="contiene iframe"
-      grep -oiE '<iframe[^>]*>' "$TMP/page.html" | head -5 | sed 's/^/    /' >> "$MANIFEST"
-    fi
+      | grep -E 'webgl|Build|build|config|wasm|unityweb|il2cpp|loader|client' | sort -u >> "$DISC" || true
+    n=$(wc -l < "$REFS")
+    note="refs: $n"
   fi
   echo "| \`$p\` | $code | $note |" >> "$MANIFEST"
 done
 
-# ─────────────────────── 2. Lista de candidatos ──────────────────────────
-CANDIDATES=(
-  "$HOST/webgl/config/client.json"
-  "$HOST/webgl/index.html"
-  "$HOST/webgl/UnityLoader.js"
-  "$HOST/webgl/Build/UnityLoader.js"
-  "$HOST/webgl/Build/web.loader.js"
-  "$HOST/webgl/Build/web.loader.js.gz"
-  "$HOST/webgl/Build/web.loader.js.br"
-  "$HOST/webgl/Build/web.framework.js"
-  "$HOST/webgl/Build/web.framework.js.gz"
-  "$HOST/webgl/Build/web.framework.js.br"
-  "$HOST/webgl/Build/web.wasm"
-  "$HOST/webgl/Build/web.wasm.gz"
-  "$HOST/webgl/Build/web.wasm.br"
-  "$HOST/webgl/Build/web.wasm.code.unityweb"
-  "$HOST/webgl/Build/web.wasm.framework.unityweb"
-  "$HOST/webgl/Build/web.data"
-  "$HOST/webgl/Build/web.data.gz"
-  "$HOST/webgl/Build/web.data.br"
-  "$HOST/webgl/Build/web.data.unityweb"
-)
+# ─────────────── 2. Inspección de bundles JS (2 niveles) ─────────────────
+mine_js() {
+  local jsurl="$1"
+  local code
+  code=$(curl -sL -A "$UA" --max-filesize "$MAXJS" --max-time 120 \
+    -o "$TMP/js.txt" -w '%{http_code}' "$jsurl" 2>/dev/null)
+  [ "$code" = "200" ] || return 1
+  # strings entrecomillados que parezcan rutas de assets
+  grep -oE '"[^" ]{3,220}"' "$TMP/js.txt" | tr -d '"' \
+    | grep -E '\.(js|mjs|json|wasm|unityweb|data)(\.gz|\.br)?(\?[^" ]*)?$' \
+    | sort -u >> "$JSREFS" || true
+  grep -oE "'[^' ]{3,220}'" "$TMP/js.txt" | tr -d "'" \
+    | grep -E '\.(js|mjs|json|wasm|unityweb|data)(\.gz|\.br)?(\?[^" ]*)?$' \
+    | sort -u >> "$JSREFS" || true
+  return 0
+}
 
+# JS citados por las páginas
+echo >> "$MANIFEST"
+echo "## Bundles JS inspeccionados" >> "$MANIFEST"
+echo >> "$MANIFEST"
+count=0
+while IFS= read -r raw; do
+  case "$raw" in
+    *.js|*.js\?*|*.mjs|*.mjs\?*) ;;
+    *) continue ;;
+  esac
+  [ "$count" -ge 30 ] && break
+  url=$(normalize "$raw")
+  echo "$url" >> "$TMP/mined.txt"
+  if mine_js "$url"; then
+    count=$((count + 1))
+    echo "- \`$url\` (ok)" >> "$MANIFEST"
+  fi
+done < "$REFS"
+
+# JS descubiertos dentro de los bundles (segundo nivel)
+count2=0
+while IFS= read -r raw; do
+  case "$raw" in
+    *.js|*.js\?*|*.mjs|*.mjs\?*) ;;
+    *) continue ;;
+  esac
+  [ "$count2" -ge 20 ] && break
+  url=$(normalize "$raw")
+  grep -qxF "$url" "$TMP/mined.txt" 2>/dev/null && continue
+  echo "$url" >> "$TMP/mined.txt"
+  if mine_js "$url"; then
+    count2=$((count2 + 1))
+    echo "- \`$url\` (ok, nivel 2)" >> "$MANIFEST"
+  fi
+done < "$JSREFS"
+
+# Todo lo encontrado con extensión de build → candidatos
+while IFS= read -r raw; do
+  [ -z "$raw" ] && continue
+  normalize "$raw"
+done < "$JSREFS" >> "$DISC"
+
+# ─────────────────────── 3. Lista de candidatos ──────────────────────────
+CANDIDATES=()
+
+# Nombres "pelados" (sin /) localizados en los bundles: probar bases típicas.
+BASES=("" "/webgl/" "/webgl/Build/" "/Build/" "/build/" "/web/" "/client/" "/lbs/" "/config/")
 while IFS= read -r raw; do
   [ -z "$raw" ] && continue
   case "$raw" in
-    http://*|https://*) url="$raw" ;;
-    //*) url="https:$raw" ;;
-    /*) url="$HOST$raw" ;;
-    *) url="$HOST/webgl/$raw" ;;
+    */*) continue ;;
+    *.*)
+      for b in "${BASES[@]}"; do
+        CANDIDATES+=("$HOST$b$raw")
+      done
+      ;;
   esac
-  CANDIDATES+=("$url")
 done < <(sort -u "$DISC")
+
+# Rutas con subdirectorio: tal cual
+while IFS= read -r raw; do
+  [ -z "$raw" ] && continue
+  case "$raw" in
+    */*) normalize "$raw" >> "$TMP/full.txt" ;;
+  esac
+done < "$DISC"
+
+# Rutas estándar conocidas del build Unity (por si la SPA no las revela)
+for base in "$HOST" "$HOST/webgl" "$HOST/web" "$HOST/client"; do
+  CANDIDATES+=(
+    "$base/config/client.json"
+    "$base/Build/web.loader.js"
+    "$base/Build/web.loader.js.gz"
+    "$base/Build/web.loader.js.br"
+    "$base/Build/web.framework.js"
+    "$base/Build/web.framework.js.gz"
+    "$base/Build/web.framework.js.br"
+    "$base/Build/web.wasm"
+    "$base/Build/web.wasm.gz"
+    "$base/Build/web.wasm.br"
+    "$base/Build/web.wasm.code.unityweb"
+    "$base/Build/web.wasm.framework.unityweb"
+    "$base/Build/web.data"
+    "$base/Build/web.data.gz"
+    "$base/Build/web.data.br"
+    "$base/Build/web.data.unityweb"
+    "$base/UnityLoader.js"
+    "$base/index.html"
+  )
+done
+
+if [ -f "$TMP/full.txt" ]; then
+  while IFS= read -r u; do CANDIDATES+=("$u"); done < "$TMP/full.txt"
+fi
 
 priority() {
   case "$1" in
@@ -113,7 +212,7 @@ mapfile -t ALL < <(printf '%s\n' "${CANDIDATES[@]}" | awk 'NF && !seen[$0]++')
 mapfile -t SORTED < <(for u in "${ALL[@]}"; do printf '%s %s\n' "$(priority "$u")" "$u"; done \
   | sort -k1,1n -s | cut -d' ' -f2-)
 
-# ─────────────────────────── 3. Descarga ─────────────────────────────────
+# ─────────────────────────── 4. Descarga ─────────────────────────────────
 {
   echo
   echo "## Archivos"
@@ -122,6 +221,7 @@ mapfile -t SORTED < <(for u in "${ALL[@]}"; do printf '%s %s\n' "$(priority "$u"
   echo "| --- | --- | --- | --- | --- |"
 } >> "$MANIFEST"
 
+miss404=0
 for url in "${SORTED[@]}"; do
   path="${url#*://*/}"
   path="${path%%\?*}"
@@ -130,8 +230,8 @@ for url in "${SORTED[@]}"; do
     *) dest="$OUT/ext/${url#*://}" ;;
   esac
   dest="${dest%%\?*}"
+  dest="${dest%%\?\?*}"
 
-  # Tamaño por HEAD (si lo reporta)
   hlen=$(curl -sI -A "$UA" --max-time 30 "$url" 2>/dev/null \
     | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}' | tail -1)
   if [ -n "${hlen:-}" ] && [ "$hlen" -gt "$MAXFILE" ] 2>/dev/null; then
@@ -145,6 +245,11 @@ for url in "${SORTED[@]}"; do
   rc=$?
   if [ "$rc" = "63" ]; then
     echo "| \`$url\` | omitido | >$MAXFILE | | demasiado grande |" >> "$MANIFEST"
+    rm -f "$TMP/dl"
+    continue
+  fi
+  if [ "$code" = "404" ]; then
+    miss404=$((miss404 + 1))
     rm -f "$TMP/dl"
     continue
   fi
@@ -168,6 +273,8 @@ for url in "${SORTED[@]}"; do
 done
 
 {
+  echo
+  echo "_($miss404 URLs adicionales devolvieron 404 y no se listan.)_"
   echo
   echo "## Resumen"
   echo

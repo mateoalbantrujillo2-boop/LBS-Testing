@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/fetch-lbs-client.yml'
+      - '.github/scripts/fetch-lbs-client.sh'
   workflow_dispatch:
 
 permissions:
