@@ -1,0 +1,119 @@
+{
+    "operators": {
+        "neodinamika": {
+            "platforms": "all",
+            "paramName": "ref"
+        }
+    },
+    "systems": {
+        "neodinamika": {
+            "events": {
+                "pageView": {
+                    "pixels": [
+                        "/event?type=pageView&platform={platform}&socialId={socialId}&accountId={accountId}&clientVersion={clientVersion}&refLink={refLink}&webgl=1"
+                    ]
+                },
+                "playButton": {
+                    "pixels": [
+                        "/event?type=playButton&platform={platform}&socialId={socialId}&accountId={accountId}"
+                    ]
+                },
+                "loginOk": {
+                    "pixels": [
+                        "/event?type=loginOk&platform={platform}&socialId={socialId}&accountId={accountId}&clientVersion={clientVersion}&webgl=1"
+                    ]
+                },
+                "loadingRemote": {
+                    "pixels": [
+                        "/event?type=loadingRemote&platform={platform}&socialId={socialId}&accountId={accountId}&name={name}"
+                    ]
+                },
+                "loadingStart": {
+                    "pixels": [
+                        "/event?type=loadingStart&platform={platform}&socialId={socialId}&accountId={accountId}&loadingTime={loadingTime}"
+                    ]
+                },
+                "loadingFinish": {
+                    "pixels": [
+                        "/event?type=loadingFinish&platform={platform}&socialId={socialId}&accountId={accountId}&loadingTime={loadingTime}"
+                    ]
+                },
+                "battleTimeout": {
+                    "pixels": [
+                        "/event?type=battleTimeout&platform={platform}&accountId={accountId}&socialId={socialId}"
+                    ]
+                },
+                "battleError": {
+                    "pixels": [
+                        "/event?type=battleError&platform={platform}&accountId={accountId}&socialId={socialId}&msg={msg}"
+                    ]
+                },
+                "networkError": {
+                    "pixels": [
+                        "/event?type=networkError&platform={platform}&accountId={accountId}&socialId={socialId}&host={host}&errorType={errorType}&errorText={errorText}"
+                    ]
+                },
+                "timeoutError": {
+                    "pixels": [
+                        "/event?type=timeoutError&platform={platform}&accountId={accountId}&socialId={socialId}&packet={packet}"
+                    ]
+                },
+                "clientError": {
+                    "pixels": [
+                        "/event?type=clientError&platform={platform}&accountId={accountId}&socialId={socialId}&clientVersion={clientVersion}&stackTrace={stackTrace}&extData={extData}"
+                    ]
+                },
+                "badConnection": {
+                    "pixels": [
+                        "/event?type=badConnection&platform={platform}&accountId={accountId}&socialId={socialId}&clientVersion={clientVersion}"
+                    ]
+                },
+                "observe": {
+                    "pixels": [
+                        "/event?type=observe&platform={platform}&accountId={accountId}&socialId={socialId}&targetId={target}"
+                    ]
+                },
+                "screenView": {
+                    "pixels": [
+                        "/event?type=screenView&platform={platform}&accountId={accountId}&socialId={socialId}&screen={screen}"
+                    ]
+                },
+                "log": {
+                    "pixels": [
+                        "/event?type=log&platform={platform}&accountId={accountId}&socialId={socialId}&text={text}"
+                    ]
+                },
+                "adView": {
+                    "pixels": [
+                        "/event?type=adView&platform={platform}&accountId={accountId}&st={status}&adt={adsType}&adp={adsAggregator}&country={country}&pl={placement}&rev={revenue}&adn={networkName}&aduid={adUnitIdentifier}&adf={adFormat}&cid={creativeIdentifier}&dn={dspName}&latency={latencyMillis}&npl={networkPlacement}&rp={revenuePrecision}&rt={rewardType}"
+                    ]
+                },
+                "adDisplay": {
+                    "pixels": [
+                        "/event?type=adDisplay&platform={platform}&accountId={accountId}&adt={adsType}&adp={adsAggregator}&country={country}&pl={placement}&rev={revenue}&adn={networkName}&aduid={adUnitIdentifier}&adf={adFormat}&cid={creativeIdentifier}&dn={dspName}&latency={latencyMillis}&npl={networkPlacement}&rp={revenuePrecision}"
+                    ]
+                },
+                "exitGame": {
+                    "pixels": [
+                        "/event?type=exitGame&platform={platform}&accountId={accountId}&socialId={socialId}&status={status}"
+                    ]
+                },
+                "cdnFail": {
+                    "pixels": [
+                        "/event?type=cdnFail&platform={platform}&socialId={socialId}&accountId={accountId}&clientVersion={clientVersion}&url={url}"
+                    ]
+                },
+                "arenaSyncError": {
+                    "pixels": [
+                        "/event?type=arenaSyncError&platform={platform}&socialId={socialId}&accountId={accountId}&op={op}&u={u}&uid={uid}"
+                    ]
+                },
+                "userAgeSelect": {
+                    "pixels": [
+                        "/event?type=userAgeSelect&platform={platform}&socialId={socialId}&accountId={accountId}&ages={ages}"
+                    ]
+                }
+            }
+        }
+    }
+}
