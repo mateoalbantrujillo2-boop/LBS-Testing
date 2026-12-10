@@ -1,0 +1,1 @@
+!function(n){"use strict";n.admanInit=function(n,i,t){t&&t(n)}}(window);
